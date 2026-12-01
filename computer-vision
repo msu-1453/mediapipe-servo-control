@@ -1,0 +1,49 @@
+import cv2
+import mediapipe as mp
+import serial
+import math
+
+webcam = cv2.VideoCapture(0)
+webcam.set(3,700)
+webcam.set(4,720)
+
+mp_pose = mp.solutions.pose
+my_arduino = serial.Serial('COM3',9600)
+
+def send_signal_to_arduino(distance):
+    if 0 < distance < 100:
+        my_arduino.write(b'A')
+    if 100 < distance < 200:
+        my_arduino.write(b'B')
+    if  distance > 200:
+        my_arduino.write(b'C')
+with mp_pose.Pose(static_image_mode = True,min_detection_confidence = 0.5,min_tracking_confidence = 0.5) as pose:
+    while True:
+        control,frame = webcam.read()
+        if control == False:
+            break
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        height, width, _ = frame.shape
+        result = pose.process(rgb)
+        if result.pose_landmarks:
+            wrist = result.pose_landmarks.landmark[15]
+            x1 = int(wrist.x*width)
+            y1 = int(wrist.y*height)
+            cv2.circle(frame,(x1,y1),20,(255,255,255),-1)
+            elbow = result.pose_landmarks.landmark[13]
+            x2 = int(elbow.x*width)
+            y2 = int(elbow.y*height)
+            cv2.circle(frame,(x2,y2),20,(255,255,255),-1)
+            shoulder = result.pose_landmarks.landmark[11]
+            x3 = int(shoulder.x*width)
+            y3 = int(shoulder.y*height)
+            cv2.circle(frame,(x3,y3),20,(255,255,255),-1)
+            cv2.line(frame,(x1,y1),(x2,y2),(255,0,0),2)
+            cv2.line(frame,(x2,y2),(x3,y3),(255,0,0),2)
+            distance = math.sqrt(math.pow((x3-x1),2)+math.pow((y3-y1),2))
+            print(distance)
+            cv2.putText(frame, str(int(distance)), (50, 50),cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
+            send_signal_to_arduino(distance)
+        cv2.imshow("arm detection",frame)
+        if cv2.waitKey(10) == 27:
+            break
